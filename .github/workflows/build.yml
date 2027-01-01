@@ -49,42 +49,91 @@ jobs:
           using System;
           using System.Diagnostics;
           using System.Drawing;
+          using System.Drawing.Drawing2D;
           using System.IO;
           using System.Windows.Forms;
 
           class Launcher : Form {
+              static Color Bg = Color.FromArgb(24,23,26), Panel_ = Color.FromArgb(34,33,37), Pink = Color.FromArgb(226,74,118), Dim = Color.FromArgb(165,160,170);
               TextBox name = new TextBox();
               ComboBox res, fps, hz;
               CheckBox pin = new CheckBox(), full = new CheckBox();
-              Button start = new Button();
+              Button start;
+              Label status, preview;
               Process proc;
               Timer timer = new Timer();
               string dir = AppDomain.CurrentDomain.BaseDirectory;
-              int y = 15;
 
-              void Row(string label, Control c) {
-                  var l = new Label(); l.Text = label; l.SetBounds(15, y + 3, 100, 20);
-                  c.SetBounds(120, y, 170, 25);
-                  Controls.Add(l); Controls.Add(c); y += 35;
+              Label Txt(Control p, string t, int x, int y, float size, Color c) {
+                  var l = new Label(); l.Text = t; l.AutoSize = true; l.Location = new Point(x, y);
+                  l.Font = new Font("Segoe UI", size); l.ForeColor = c; l.BackColor = Color.Transparent;
+                  p.Controls.Add(l); return l;
               }
-              ComboBox Combo(params string[] items) {
-                  var c = new ComboBox(); c.DropDownStyle = ComboBoxStyle.DropDownList;
-                  c.Items.AddRange(items); return c;
+              static void Round(Control c, int r) {
+                  var g = new GraphicsPath(); int w = c.Width, h = c.Height;
+                  g.AddArc(0, 0, r, r, 180, 90); g.AddArc(w - r, 0, r, r, 270, 90);
+                  g.AddArc(w - r, h - r, r, r, 0, 90); g.AddArc(0, h - r, r, r, 90, 90);
+                  g.CloseFigure(); c.Region = new Region(g);
+              }
+              Panel Card(Control p, int x, int y, int w, int h, Color c) {
+                  var k = new Panel(); k.SetBounds(x, y, w, h); k.BackColor = c; Round(k, 18);
+                  p.Controls.Add(k); return k;
+              }
+              Button Btn(Control p, string t, int x, int y, int w, Color c, Action click) {
+                  var k = new Button(); k.Text = t; k.SetBounds(x, y, w, 38); k.FlatStyle = FlatStyle.Flat;
+                  k.FlatAppearance.BorderSize = 0; k.BackColor = c; k.ForeColor = Color.White; Round(k, 30);
+                  k.Click += delegate { click(); }; p.Controls.Add(k); return k;
+              }
+              ComboBox Combo(Control p, string label, int y, params string[] items) {
+                  Txt(p, label, 20, y + 3, 10, Dim);
+                  var c = new ComboBox(); c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat;
+                  c.BackColor = Bg; c.ForeColor = Color.White; c.SetBounds(160, y, 220, 26);
+                  c.Items.AddRange(items); p.Controls.Add(c);
+                  c.SelectedIndexChanged += delegate { Preview(); }; return c;
+              }
+              void Preview() {
+                  if (preview == null || res.SelectedIndex < 0 || fps.SelectedIndex < 0 || hz.SelectedIndex < 0) return;
+                  preview.Text = "Resolution:  " + res.Text + "\n\nFPS (max):  " + fps.Text + "\n\nScreen:  " + hz.Text
+                      + " Hz\n\nCodec:  " + (res.SelectedIndex > 0 ? "H.265" : "H.264")
+                      + "\n\nPIN:  " + (pin.Checked ? "On" : "Off") + "\n\nWindow:  " + (full.Checked ? "Fullscreen" : "Windowed");
               }
               Launcher() {
-                  Text = "MyAirPlay"; ClientSize = new Size(310, 280);
-                  FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-                  res = Combo("1920x1080", "2560x1440", "3840x2160");
-                  fps = Combo("30", "60", "120"); hz = Combo("60", "120", "144");
-                  name.Text = "MyAirPlay"; pin.Checked = true;
-                  Row("Name", name); Row("Resolution", res); Row("FPS", fps); Row("Screen Hz", hz);
-                  pin.Text = "PIN maango"; full.Text = "Fullscreen";
-                  Row("Security", pin); Row("Display", full);
-                  start.Text = "Start"; start.SetBounds(15, y + 5, 275, 35);
-                  start.Click += delegate { if (proc == null) Run(); else Stop(); };
-                  Controls.Add(start);
+                  Text = "MyAirPlay"; ClientSize = new Size(940, 580); BackColor = Bg; ForeColor = Color.White;
+                  Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.None;
+                  FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
+
+                  var side = new Panel(); side.SetBounds(0, 0, 180, 580); side.BackColor = Color.FromArgb(29,28,31); Controls.Add(side);
+                  Txt(side, "MyAirPlay", 20, 24, 15, Pink);
+                  Btn(side, "Connection", 12, 80, 156, Color.FromArgb(62,36,50), delegate { });
+                  Btn(side, "Help", 12, 520, 156, Panel_, delegate {
+                      MessageBox.Show("1. PC aur iPhone same Wi-Fi par rakho.\n2. Start dabao.\n3. iPhone: Control Center > Screen Mirroring.\n4. Kaali window wala PIN daalo.", "Help"); });
+
+                  Txt(this, "Connection", 204, 18, 20, Color.White);
+                  var hero = Card(this, 208, 74, 708, 120, Panel_);
+                  status = Txt(hero, "Ready", 20, 12, 9, Dim);
+                  Txt(hero, "Connect your iPhone", 18, 34, 17, Color.White);
+                  Txt(hero, "Start dabao, phir iPhone par Screen Mirroring kholo.", 20, 78, 10, Dim);
+                  start = Btn(hero, "Start", 540, 40, 146, Pink, delegate { if (proc == null) Run(); else Stop(); });
+
+                  var set = Card(this, 208, 210, 420, 350, Panel_);
+                  Txt(set, "Settings", 20, 14, 13, Color.White);
+                  Txt(set, "Name", 20, 61, 10, Dim);
+                  name.SetBounds(160, 58, 220, 26); name.BackColor = Bg; name.ForeColor = Color.White;
+                  name.BorderStyle = BorderStyle.FixedSingle; name.Text = "MyAirPlay"; set.Controls.Add(name);
+                  res = Combo(set, "Resolution", 104, "1920x1080", "2560x1440", "3840x2160");
+                  fps = Combo(set, "FPS", 150, "30", "60", "120");
+                  hz = Combo(set, "Screen Hz", 196, "60", "120", "144");
+                  pin.Text = "PIN maango"; pin.Checked = true; pin.SetBounds(160, 244, 200, 26);
+                  full.Text = "Fullscreen"; full.SetBounds(160, 280, 200, 26);
+                  pin.CheckedChanged += delegate { Preview(); }; full.CheckedChanged += delegate { Preview(); };
+                  set.Controls.Add(pin); set.Controls.Add(full);
+
+                  var pre = Card(this, 644, 210, 272, 350, Panel_);
+                  Txt(pre, "Session preview", 20, 14, 13, Color.White);
+                  preview = Txt(pre, "", 20, 58, 10, Color.White);
+
                   res.SelectedIndex = 0; fps.SelectedIndex = 1; hz.SelectedIndex = 0;
-                  Load_();
+                  Load_(); Preview();
                   timer.Interval = 500;
                   timer.Tick += delegate { if (proc != null && proc.HasExited) Stop(); };
                   timer.Start();
@@ -112,12 +161,12 @@ jobs:
                       p.EnvironmentVariables["GST_PLUGIN_SCANNER"] = dir + "gst-plugin-scanner.exe";
                       p.EnvironmentVariables["GST_REGISTRY"] = dir + "registry.bin";
                       proc = Process.Start(p);
-                      start.Text = "Stop";
+                      start.Text = "Stop"; status.Text = "Running";
                   } catch (Exception e) { MessageBox.Show(e.Message, "Start nahi hua"); }
               }
               void Stop() {
                   if (proc != null) { try { proc.Kill(); } catch (Exception) { } proc = null; }
-                  start.Text = "Start";
+                  start.Text = "Start"; status.Text = "Ready";
               }
               [STAThread]
               static void Main() { Application.EnableVisualStyles(); Application.Run(new Launcher()); }
