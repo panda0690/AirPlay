@@ -42,32 +42,91 @@ jobs:
           for f in dist/*.exe dist/plugins/*.dll; do
             ldd "$f" | awk '$3 ~ /^\/ucrt64\// {print $3}'
           done | sort -u | xargs -I{} cp {} dist/
-          cat > dist/Start.bat <<'BAT'
-          @echo off
-          set "GST_PLUGIN_SYSTEM_PATH=%~dp0plugins"
-          set "GST_PLUGIN_SCANNER=%~dp0gst-plugin-scanner.exe"
-          set "GST_REGISTRY=%~dp0registry.bin"
-          echo Resolution: 1=1080p  2=2K  3=4K
-          choice /c 123 /n
-          set RES=1920x1080
-          set CODEC=
-          if errorlevel 2 set RES=2560x1440& set CODEC=-h265
-          if errorlevel 3 set RES=3840x2160
-          echo FPS: 1=30  2=60  3=120
-          choice /c 123 /n
-          set FPS=30
-          if errorlevel 2 set FPS=60
-          if errorlevel 3 set FPS=120
-          echo Screen Hz: 1=60  2=120  3=144
-          choice /c 123 /n
-          set HZ=60
-          if errorlevel 2 set HZ=120
-          if errorlevel 3 set HZ=144
-          "%~dp0uxplay.exe" -n MyAirPlay -nh -pin -s %RES%@%HZ% -fps %FPS% %CODEC% -vs d3d11videosink -FPSdata
-          pause
-          BAT
-          sed -i 's/$/\r/' dist/Start.bat
-          (cd dist && find . -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt)
+      - name: Build UI
+        shell: pwsh
+        run: |
+          @'
+          using System;
+          using System.Diagnostics;
+          using System.Drawing;
+          using System.IO;
+          using System.Windows.Forms;
+
+          class Launcher : Form {
+              TextBox name = new TextBox();
+              ComboBox res, fps, hz;
+              CheckBox pin = new CheckBox(), full = new CheckBox();
+              Button start = new Button();
+              Process proc;
+              Timer timer = new Timer();
+              string dir = AppDomain.CurrentDomain.BaseDirectory;
+              int y = 15;
+
+              void Row(string label, Control c) {
+                  var l = new Label(); l.Text = label; l.SetBounds(15, y + 3, 100, 20);
+                  c.SetBounds(120, y, 170, 25);
+                  Controls.Add(l); Controls.Add(c); y += 35;
+              }
+              ComboBox Combo(params string[] items) {
+                  var c = new ComboBox(); c.DropDownStyle = ComboBoxStyle.DropDownList;
+                  c.Items.AddRange(items); return c;
+              }
+              Launcher() {
+                  Text = "MyAirPlay"; ClientSize = new Size(310, 280);
+                  FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+                  res = Combo("1920x1080", "2560x1440", "3840x2160");
+                  fps = Combo("30", "60", "120"); hz = Combo("60", "120", "144");
+                  name.Text = "MyAirPlay"; pin.Checked = true;
+                  Row("Name", name); Row("Resolution", res); Row("FPS", fps); Row("Screen Hz", hz);
+                  pin.Text = "PIN maango"; full.Text = "Fullscreen";
+                  Row("Security", pin); Row("Display", full);
+                  start.Text = "Start"; start.SetBounds(15, y + 5, 275, 35);
+                  start.Click += delegate { if (proc == null) Run(); else Stop(); };
+                  Controls.Add(start);
+                  res.SelectedIndex = 0; fps.SelectedIndex = 1; hz.SelectedIndex = 0;
+                  Load_();
+                  timer.Interval = 500;
+                  timer.Tick += delegate { if (proc != null && proc.HasExited) Stop(); };
+                  timer.Start();
+                  FormClosing += delegate { Stop(); };
+              }
+              void Load_() {
+                  try {
+                      var s = File.ReadAllLines(dir + "settings.txt");
+                      name.Text = s[0]; res.SelectedItem = s[1]; fps.SelectedItem = s[2];
+                      hz.SelectedItem = s[3]; pin.Checked = s[4] == "True"; full.Checked = s[5] == "True";
+                  } catch (Exception) { }
+              }
+              void Run() {
+                  string n = name.Text.Replace("\"", "").Replace("\\", "").Trim();
+                  if (n == "") n = "MyAirPlay";
+                  try {
+                      File.WriteAllLines(dir + "settings.txt", new string[] { n, res.Text, fps.Text, hz.Text,
+                          pin.Checked.ToString(), full.Checked.ToString() });
+                      var p = new ProcessStartInfo(dir + "uxplay.exe");
+                      p.Arguments = "-n \"" + n + "\" -nh -s " + res.Text + "@" + hz.Text + " -fps " + fps.Text
+                          + (res.SelectedIndex > 0 ? " -h265" : "") + (pin.Checked ? " -pin" : "")
+                          + (full.Checked ? " -fs" : "") + " -vs d3d11videosink";
+                      p.UseShellExecute = false;
+                      p.EnvironmentVariables["GST_PLUGIN_SYSTEM_PATH"] = dir + "plugins";
+                      p.EnvironmentVariables["GST_PLUGIN_SCANNER"] = dir + "gst-plugin-scanner.exe";
+                      p.EnvironmentVariables["GST_REGISTRY"] = dir + "registry.bin";
+                      proc = Process.Start(p);
+                      start.Text = "Stop";
+                  } catch (Exception e) { MessageBox.Show(e.Message, "Start nahi hua"); }
+              }
+              void Stop() {
+                  if (proc != null) { try { proc.Kill(); } catch (Exception) { } proc = null; }
+                  start.Text = "Start";
+              }
+              [STAThread]
+              static void Main() { Application.EnableVisualStyles(); Application.Run(new Launcher()); }
+          }
+          '@ | Set-Content Launcher.cs -Encoding utf8
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:dist\MyAirPlay.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem dist -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Hash)  $($_.Path)" } | Set-Content SHA256SUMS.txt
+          Move-Item SHA256SUMS.txt dist
       - uses: actions/upload-artifact@v4
         with:
           name: MyAirPlay-windows-x64
