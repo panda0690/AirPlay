@@ -42,9 +42,33 @@ jobs:
           for f in dist/*.exe dist/plugins/*.dll; do
             ldd "$f" | awk '$3 ~ /^\/ucrt64\// {print $3}'
           done | sort -u | xargs -I{} cp {} dist/
-          printf '%s\r\n' '@echo off' 'set "GST_PLUGIN_SYSTEM_PATH=%~dp0plugins"' 'set "GST_PLUGIN_SCANNER=%~dp0gst-plugin-scanner.exe"' 'set "GST_REGISTRY=%~dp0registry.bin"' '"%~dp0uxplay.exe" -n MyAirPlay -nh -pin -vs d3d11videosink' 'pause' > dist/Start.bat
+          cat > dist/Start.bat <<'BAT'
+          @echo off
+          set "GST_PLUGIN_SYSTEM_PATH=%~dp0plugins"
+          set "GST_PLUGIN_SCANNER=%~dp0gst-plugin-scanner.exe"
+          set "GST_REGISTRY=%~dp0registry.bin"
+          echo Resolution: 1=1080p  2=2K  3=4K
+          choice /c 123 /n
+          set RES=1920x1080
+          set CODEC=
+          if errorlevel 2 set RES=2560x1440& set CODEC=-h265
+          if errorlevel 3 set RES=3840x2160
+          echo FPS: 1=30  2=60  3=120
+          choice /c 123 /n
+          set FPS=30
+          if errorlevel 2 set FPS=60
+          if errorlevel 3 set FPS=120
+          echo Screen Hz: 1=60  2=120  3=144
+          choice /c 123 /n
+          set HZ=60
+          if errorlevel 2 set HZ=120
+          if errorlevel 3 set HZ=144
+          "%~dp0uxplay.exe" -n MyAirPlay -nh -pin -s %RES%@%HZ% -fps %FPS% %CODEC% -vs d3d11videosink -FPSdata
+          pause
+          BAT
+          sed -i 's/$/\r/' dist/Start.bat
           (cd dist && find . -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: AirPlay-windows-x64
+          name: MyAirPlay-windows-x64
           path: dist/
