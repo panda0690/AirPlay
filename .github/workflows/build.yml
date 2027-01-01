@@ -56,8 +56,8 @@ jobs:
           class Launcher : Form {
               static Color Bg = Color.FromArgb(24,23,26), Panel_ = Color.FromArgb(34,33,37), Pink = Color.FromArgb(226,74,118), Dim = Color.FromArgb(165,160,170);
               TextBox name = new TextBox();
-              ComboBox res, fps, hz;
-              CheckBox pin = new CheckBox(), full = new CheckBox();
+              Seg res, fps, hz;
+              Toggle pin = new Toggle(), full = new Toggle();
               Button start;
               Label status, preview;
               Process proc;
@@ -84,12 +84,10 @@ jobs:
                   k.FlatAppearance.BorderSize = 0; k.BackColor = c; k.ForeColor = Color.White; Round(k, 30);
                   k.Click += delegate { click(); }; p.Controls.Add(k); return k;
               }
-              ComboBox Combo(Control p, string label, int y, params string[] items) {
-                  Txt(p, label, 20, y + 3, 10, Dim);
-                  var c = new ComboBox(); c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat;
-                  c.BackColor = Bg; c.ForeColor = Color.White; c.SetBounds(160, y, 220, 26);
-                  c.Items.AddRange(items); p.Controls.Add(c);
-                  c.SelectedIndexChanged += delegate { Preview(); }; return c;
+              Seg Combo(Control p, string label, int y, params string[] items) {
+                  Txt(p, label, 20, y + 6, 10, Dim);
+                  var c = new Seg(items); c.Location = new Point(140, y); p.Controls.Add(c);
+                  c.Changed += delegate { Preview(); }; return c;
               }
               void Preview() {
                   if (preview == null || res.SelectedIndex < 0 || fps.SelectedIndex < 0 || hz.SelectedIndex < 0) return;
@@ -97,34 +95,45 @@ jobs:
                       + " Hz\n\nCodec:  " + (res.SelectedIndex > 0 ? "H.265" : "H.264")
                       + "\n\nPIN:  " + (pin.Checked ? "On" : "Off") + "\n\nWindow:  " + (full.Checked ? "Fullscreen" : "Windowed");
               }
+              static Icon MakeIcon() {
+                  var b = new Bitmap(32, 32);
+                  using (var g = Graphics.FromImage(b)) {
+                      g.SmoothingMode = SmoothingMode.AntiAlias;
+                      g.FillEllipse(new SolidBrush(Pink), 0, 0, 31, 31);
+                      g.DrawRectangle(new Pen(Color.White, 2), 7, 9, 18, 12);
+                      g.FillPolygon(Brushes.White, new Point[] { new Point(16, 18), new Point(10, 26), new Point(22, 26) });
+                  }
+                  return Icon.FromHandle(b.GetHicon());
+              }
               Launcher() {
                   Text = "MyAirPlay"; ClientSize = new Size(940, 580); BackColor = Bg; ForeColor = Color.White;
                   Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.None;
                   FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
+                  Icon = MakeIcon();
 
                   var side = new Panel(); side.SetBounds(0, 0, 180, 580); side.BackColor = Color.FromArgb(29,28,31); Controls.Add(side);
                   Txt(side, "MyAirPlay", 20, 24, 15, Pink);
                   Btn(side, "Connection", 12, 80, 156, Color.FromArgb(62,36,50), delegate { });
                   Btn(side, "Help", 12, 520, 156, Panel_, delegate {
-                      MessageBox.Show("1. PC aur iPhone same Wi-Fi par rakho.\n2. Start dabao.\n3. iPhone: Control Center > Screen Mirroring.\n4. Kaali window wala PIN daalo.", "Help"); });
+                      MessageBox.Show("1. Connect your PC and iPhone to the same Wi-Fi.\n2. Press Start.\n3. On iPhone, open Control Center > Screen Mirroring.\n4. Enter the PIN shown in the console window.", "Help"); });
 
                   Txt(this, "Connection", 204, 18, 20, Color.White);
                   var hero = Card(this, 208, 74, 708, 120, Panel_);
                   status = Txt(hero, "Ready", 20, 12, 9, Dim);
                   Txt(hero, "Connect your iPhone", 18, 34, 17, Color.White);
-                  Txt(hero, "Start dabao, phir iPhone par Screen Mirroring kholo.", 20, 78, 10, Dim);
+                  Txt(hero, "Press Start, then open Screen Mirroring on your iPhone.", 20, 78, 10, Dim);
                   start = Btn(hero, "Start", 540, 40, 146, Pink, delegate { if (proc == null) Run(); else Stop(); });
 
                   var set = Card(this, 208, 210, 420, 350, Panel_);
                   Txt(set, "Settings", 20, 14, 13, Color.White);
                   Txt(set, "Name", 20, 61, 10, Dim);
-                  name.SetBounds(160, 58, 220, 26); name.BackColor = Bg; name.ForeColor = Color.White;
+                  name.SetBounds(140, 58, 256, 26); name.BackColor = Bg; name.ForeColor = Color.White;
                   name.BorderStyle = BorderStyle.FixedSingle; name.Text = "MyAirPlay"; set.Controls.Add(name);
                   res = Combo(set, "Resolution", 104, "1920x1080", "2560x1440", "3840x2160");
                   fps = Combo(set, "FPS", 150, "30", "60", "120");
                   hz = Combo(set, "Screen Hz", 196, "60", "120", "144");
-                  pin.Text = "PIN maango"; pin.Checked = true; pin.SetBounds(160, 244, 200, 26);
-                  full.Text = "Fullscreen"; full.SetBounds(160, 280, 200, 26);
+                  pin.Text = "Require PIN"; pin.Checked = true; pin.SetBounds(20, 248, 260, 28);
+                  full.Text = "Start in fullscreen"; full.SetBounds(20, 292, 260, 28);
                   pin.CheckedChanged += delegate { Preview(); }; full.CheckedChanged += delegate { Preview(); };
                   set.Controls.Add(pin); set.Controls.Add(full);
 
@@ -162,7 +171,7 @@ jobs:
                       p.EnvironmentVariables["GST_REGISTRY"] = dir + "registry.bin";
                       proc = Process.Start(p);
                       start.Text = "Stop"; status.Text = "Running";
-                  } catch (Exception e) { MessageBox.Show(e.Message, "Start nahi hua"); }
+                  } catch (Exception e) { MessageBox.Show(e.Message, "Could not start"); }
               }
               void Stop() {
                   if (proc != null) { try { proc.Kill(); } catch (Exception) { } proc = null; }
@@ -170,6 +179,49 @@ jobs:
               }
               [STAThread]
               static void Main() { Application.EnableVisualStyles(); Application.Run(new Launcher()); }
+          }
+
+          class Seg : Panel {
+              Button[] b; int sel = -1;
+              public event EventHandler Changed;
+              public Seg(string[] items) {
+                  Size = new Size(260, 32);
+                  int w = 260 / items.Length;
+                  b = new Button[items.Length];
+                  for (int i = 0; i < items.Length; i++) {
+                      int n = i;
+                      var k = new Button(); k.Text = items[i]; k.SetBounds(i * w, 0, w - 4, 32);
+                      k.FlatStyle = FlatStyle.Flat; k.FlatAppearance.BorderSize = 0;
+                      k.Font = new Font("Segoe UI", 9); k.Click += delegate { SelectedIndex = n; };
+                      b[i] = k; Controls.Add(k);
+                  }
+              }
+              public int SelectedIndex {
+                  get { return sel; }
+                  set {
+                      if (value < 0 || value >= b.Length) return;
+                      sel = value;
+                      for (int i = 0; i < b.Length; i++) {
+                          b[i].BackColor = i == sel ? Color.FromArgb(226, 74, 118) : Color.FromArgb(48, 46, 52);
+                          b[i].ForeColor = Color.White;
+                      }
+                      if (Changed != null) Changed(this, EventArgs.Empty);
+                  }
+              }
+              public override string Text { get { return sel < 0 ? "" : b[sel].Text; } }
+              public object SelectedItem {
+                  set { for (int i = 0; i < b.Length; i++) if (b[i].Text == (string)value) SelectedIndex = i; }
+              }
+          }
+
+          class Toggle : CheckBox {
+              protected override void OnPaint(PaintEventArgs e) {
+                  var g = e.Graphics; g.Clear(Parent.BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+                  var c = new SolidBrush(Checked ? Color.FromArgb(226, 74, 118) : Color.FromArgb(75, 72, 80));
+                  g.FillEllipse(c, 0, 4, 20, 20); g.FillEllipse(c, 22, 4, 20, 20); g.FillRectangle(c, 10, 4, 22, 20);
+                  g.FillEllipse(Brushes.White, Checked ? 25 : 3, 7, 14, 14);
+                  TextRenderer.DrawText(g, Text, Font, new Point(52, 4), Color.White);
+              }
           }
           '@ | Set-Content Launcher.cs -Encoding utf8
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:dist\MyAirPlay.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
